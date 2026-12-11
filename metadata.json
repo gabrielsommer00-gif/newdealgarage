@@ -1,0 +1,6 @@
+{
+  "name": "New Deal Garage",
+  "description": "NEW DEAL GARAGE — Motorcycle Culture & Care em São Caetano do Sul — SP. Serviços para motocicletas, lavagem técnica, manutenção, cuidados e cultura motociclística.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

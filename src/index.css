@@ -1,0 +1,166 @@
+@import "tailwindcss";
+
+@theme {
+  --color-obsidian: #080A0D;
+  --color-graphite: #171A1E;
+  --color-graphite-elevated: #1E2228;
+  --color-metallic: #AEB5BC;
+  --color-bone: #F3F3F0;
+  --color-crimson: #D62832;
+  --color-crimson-hover: #E63943;
+
+  --font-display: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --font-sans: "Manrope", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+
+@layer base {
+  html {
+    background-color: #080A0D;
+    color: #F3F3F0;
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    overflow-x: clip;
+  }
+
+  body {
+    background-color: #080A0D;
+    color: #F3F3F0;
+    overflow-x: clip;
+    letter-spacing: 0.01em;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  :focus-visible {
+    outline: 2px solid #D62832;
+    outline-offset: 3px;
+  }
+}
+
+/* Textura industrial sutil em aço/concreto sem afetar desempenho */
+.bg-industrial-grain {
+  background-image:
+    radial-gradient(circle at 20% 0%, rgba(174, 181, 188, 0.05) 0%, transparent 45%),
+    radial-gradient(circle at 85% 25%, rgba(214, 40, 50, 0.04) 0%, transparent 40%);
+}
+
+.bg-brushed-steel {
+  background-image: repeating-linear-gradient(
+    90deg,
+    rgba(243, 243, 240, 0.018) 0px,
+    rgba(243, 243, 240, 0.018) 1px,
+    transparent 1px,
+    transparent 4px
+  );
+}
+
+/* Mapeamento escuro elegante para iframe do mapa sem API paga */
+.map-dark-frame {
+  filter: grayscale(92%) invert(92%) contrast(94%) hue-rotate(180deg);
+}
+
+/* ============================================================================
+   SPEED ENTRY — ANIMAÇÃO CINEMATOGRÁFICA TIPOGRÁFICA (3 ESTÁGIOS)
+   Estágio A (0%–24%):  Aceleração rápida de fora da tela à esquerda
+   Estágio B (24%–72%): Trajetória com zigue-zague horizontal/vertical e inclinação
+   Estágio C (72%–100%): Frenagem progressiva e encaixe mecânico preciso
+   ============================================================================ */
+
+@keyframes speed-entry-char {
+  /* ESTÁGIO A — ACELERAÇÃO */
+  0% {
+    opacity: 0;
+    transform: translate3d(var(--se-x0, -105vw), var(--se-y0, 0px), 0)
+      rotate(var(--se-r0, -12deg))
+      scaleX(1.12);
+  }
+  10% {
+    opacity: 0.92;
+    transform: translate3d(var(--se-x1, -48vw), var(--se-y1, 10px), 0)
+      rotate(var(--se-r1, 8deg))
+      scaleX(1.08);
+  }
+  24% {
+    opacity: 1;
+    transform: translate3d(var(--se-x2, -120px), var(--se-y2, -14px), 0)
+      rotate(var(--se-r2, -9deg))
+      scaleX(1.05);
+  }
+
+  /* ESTÁGIO B — TRAJETÓRIA SINUOSA (ZIGUE-ZAGUE HORIZONTAL & VERTICAL) */
+  42% {
+    opacity: 1;
+    transform: translate3d(var(--se-x3, -68px), var(--se-y3, 13px), 0)
+      rotate(var(--se-r3, 7deg))
+      scaleX(1.03);
+  }
+  58% {
+    opacity: 1;
+    transform: translate3d(var(--se-x4, -84px), var(--se-y4, -9px), 0)
+      rotate(var(--se-r4, -5deg))
+      scaleX(1.015);
+  }
+  72% {
+    opacity: 1;
+    transform: translate3d(var(--se-x5, -22px), var(--se-y5, 5px), 0)
+      rotate(var(--se-r5, 3deg))
+      scaleX(1);
+  }
+
+  /* ESTÁGIO C — FRENAGEM E ENCAIXE MECÂNICO */
+  86% {
+    opacity: 1;
+    transform: translate3d(var(--se-brake-x, 4px), var(--se-brake-y, -1.5px), 0)
+      rotate(var(--se-brake-r, -1.6deg))
+      scale(1.018, 0.985);
+  }
+  94% {
+    opacity: 1;
+    transform: translate3d(var(--se-rebound-x, -1.2px), 0.5px, 0)
+      rotate(var(--se-rebound-r, 0.5deg))
+      scale(0.996, 1.005);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+}
+
+.speed-entry-char {
+  display: inline-block;
+  transform-origin: center 75%;
+  backface-visibility: hidden;
+}
+
+.speed-entry-char--idle {
+  opacity: 0;
+  transform: translate3d(var(--se-x0, -105vw), var(--se-y0, 0px), 0)
+    rotate(var(--se-r0, -12deg));
+}
+
+.speed-entry-char--active {
+  animation-name: speed-entry-char;
+  animation-duration: var(--se-dur, 900ms);
+  animation-delay: var(--se-delay, 0ms);
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .speed-entry-char--idle,
+  .speed-entry-char--active {
+    opacity: 1 !important;
+    transform: none !important;
+    animation: none !important;
+    will-change: auto !important;
+  }
+}
