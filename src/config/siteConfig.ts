@@ -32,7 +32,7 @@ export const SITE_CONFIG = {
   },
 
   introVideo: {
-    src: '/assets/aistudio/NEW_DEAL_GARAGE_commercial_sequence_8704c73e_2167de66.mp4',
+    src: '/assets/aistudio/New_Deal_Garage_commercial_produ__e12c3c1f_24f80e1c.mp4',
   },
 
   address: {

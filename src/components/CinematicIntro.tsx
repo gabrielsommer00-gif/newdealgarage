@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Play } from 'lucide-react';
 import { SITE_CONFIG } from '../config/siteConfig';
 import { GARAGE_MEDIA } from '../config/mediaConfig';
 import { BrandMark } from './BrandMark';
@@ -10,7 +9,7 @@ interface CinematicIntroProps {
 }
 
 const FADE_TRANSITION_MS = 1250;
-const END_FRAME_HOLD_MS = 550;
+const END_FRAME_HOLD_MS = 500;
 
 export function CinematicIntro({
   onFadeStart,
@@ -24,21 +23,23 @@ export function CinematicIntro({
 
   const [videoVisible, setVideoVisible] = useState(false);
   const [isExiting, setIsExiting] = useState(false);
-  const [needsUserStart, setNeedsUserStart] = useState(false);
+  const [awaitingAudioGesture, setAwaitingAudioGesture] = useState(false);
+  const [awaitingFullPlaybackGesture, setAwaitingFullPlaybackGesture] =
+    useState(false);
   const [hasErrorFallback, setHasErrorFallback] = useState(false);
-  const [isPortraitMobile, setIsPortraitMobile] = useState(false);
+  const [isPortraitViewport, setIsPortraitViewport] = useState(false);
 
-  // Detecta retrato em dispositivos móveis para preservar motocicleta e logomarca sem distorção
+  // Detecta proporção retrato vs paisagem para ajustar o ponto focal do object-fit: cover
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const mq = window.matchMedia('(max-width: 767px) and (orientation: portrait)');
-    const updateMatch = () => setIsPortraitMobile(mq.matches);
+    const mq = window.matchMedia('(orientation: portrait)');
+    const updateMatch = () => setIsPortraitViewport(mq.matches);
     updateMatch();
     mq.addEventListener('change', updateMatch);
     return () => mq.removeEventListener('change', updateMatch);
   }, []);
 
-  // Trava a rolagem do site durante toda a introdução e transição de encerramento
+  // Trava a rolagem da página enquanto a abertura e sua transição estiverem ativas
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -92,50 +93,107 @@ export function CinematicIntro({
     [onComplete, onFadeStart]
   );
 
-  // Tenta iniciar o vídeo com áudio original ativado desde o primeiro instante
+  // Tenta iniciar autoplay com áudio habilitado; caso o navegador bloqueie áudio automático,
+  // inicia reprodução silenciosa sem controles visíveis e libera o áudio na primeira interação.
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
 
     let cancelled = false;
+    video.loop = false;
+    video.controls = false;
+    video.playsInline = true;
     video.muted = false;
     video.defaultMuted = false;
     video.volume = 1;
-    video.playsInline = true;
 
-    const startWithAudio = async () => {
+    const startPlayback = async () => {
       try {
         await video.play();
         if (cancelled) return;
-        setNeedsUserStart(false);
+        setAwaitingAudioGesture(false);
+        setAwaitingFullPlaybackGesture(false);
         setVideoVisible(true);
       } catch (err) {
         if (cancelled) return;
         if (err instanceof DOMException && err.name === 'AbortError') {
           return;
         }
-        // Política de autoplay com áudio bloqueou o início automático:
-        // pausa no início real sem simular áudio tocando e aguarda interação inicial
-        video.pause();
+
+        // Navegador bloqueou autoplay com som: alternativa técnica compatível sem controles visíveis
+        video.muted = true;
         try {
-          video.currentTime = 0;
-        } catch {
-          // Ignora caso seek ainda não esteja pronto
+          await video.play();
+          if (cancelled) return;
+          setAwaitingAudioGesture(true);
+          setAwaitingFullPlaybackGesture(false);
+          setVideoVisible(true);
+        } catch (mutedErr) {
+          if (cancelled) return;
+          if (
+            mutedErr instanceof DOMException &&
+            mutedErr.name === 'AbortError'
+          ) {
+            return;
+          }
+          setAwaitingAudioGesture(false);
+          setAwaitingFullPlaybackGesture(true);
         }
-        setNeedsUserStart(true);
       }
     };
 
-    startWithAudio();
+    startPlayback();
 
     return () => {
       cancelled = true;
     };
   }, []);
 
-  // Watchdog para evitar travamento definitivo caso o carregamento falhe (apenas quando não aguarda gesto)
+  // Ao detectar primeira interação do usuário na tela (quando o navegador bloqueou som inicial),
+  // ativa o áudio nativamente sem exibir controles visuais.
   useEffect(() => {
-    if (needsUserStart || hasExitedRef.current) return;
+    if (!awaitingAudioGesture && !awaitingFullPlaybackGesture) return;
+
+    const unlockFromGesture = () => {
+      const video = videoRef.current;
+      if (!video || hasExitedRef.current) return;
+
+      video.muted = false;
+      video.defaultMuted = false;
+      video.volume = 1;
+
+      if (video.paused) {
+        video
+          .play()
+          .then(() => {
+            setAwaitingFullPlaybackGesture(false);
+            setAwaitingAudioGesture(false);
+            setVideoVisible(true);
+          })
+          .catch(() => {
+            // Caso mesmo após gesto haja erro inesperado de mídia
+            setHasErrorFallback(true);
+            triggerExit(1200);
+          });
+      } else {
+        setAwaitingAudioGesture(false);
+      }
+    };
+
+    window.addEventListener('pointerdown', unlockFromGesture, { passive: true });
+    window.addEventListener('touchstart', unlockFromGesture, { passive: true });
+    window.addEventListener('keydown', unlockFromGesture);
+
+    return () => {
+      window.removeEventListener('pointerdown', unlockFromGesture);
+      window.removeEventListener('touchstart', unlockFromGesture);
+      window.removeEventListener('keydown', unlockFromGesture);
+    };
+  }, [awaitingAudioGesture, awaitingFullPlaybackGesture, triggerExit]);
+
+  // Watchdog de segurança para não prender o visitante caso o vídeo falhe ao carregar
+  useEffect(() => {
+    if (awaitingFullPlaybackGesture || hasExitedRef.current) return;
 
     watchdogTimerRef.current = window.setTimeout(() => {
       const video = videoRef.current;
@@ -144,7 +202,7 @@ export function CinematicIntro({
         (!video || (video.readyState < 2 && video.paused))
       ) {
         setHasErrorFallback(true);
-        triggerExit(1400);
+        triggerExit(1200);
       }
     }, 8500);
 
@@ -154,69 +212,27 @@ export function CinematicIntro({
         watchdogTimerRef.current = null;
       }
     };
-  }, [needsUserStart, triggerExit]);
-
-  // Inicia o vídeo de forma síncrona dentro da primeira interação quando bloqueado pelo navegador
-  const handleStartFromInteraction = useCallback(() => {
-    const video = videoRef.current;
-    if (!video || hasExitedRef.current) return;
-
-    video.muted = false;
-    video.defaultMuted = false;
-    video.volume = 1;
-
-    const playPromise = video.play();
-    if (playPromise && typeof playPromise.then === 'function') {
-      playPromise
-        .then(() => {
-          setNeedsUserStart(false);
-          setHasErrorFallback(false);
-          setVideoVisible(true);
-        })
-        .catch(() => {
-          setHasErrorFallback(true);
-          triggerExit(1400);
-        });
-    } else {
-      setNeedsUserStart(false);
-      setVideoVisible(true);
-    }
-  }, [triggerExit]);
-
-  // Permite iniciar com toque/clique ou tecla Enter/Espaço quando política do navegador exigir gesto
-  useEffect(() => {
-    if (!needsUserStart) return;
-
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        handleStartFromInteraction();
-      }
-    };
-
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  }, [needsUserStart, handleStartFromInteraction]);
+  }, [awaitingFullPlaybackGesture, triggerExit]);
 
   const handleVideoReady = () => {
     if (watchdogTimerRef.current !== null) {
       window.clearTimeout(watchdogTimerRef.current);
       watchdogTimerRef.current = null;
     }
-    if (!needsUserStart) {
+    if (!awaitingFullPlaybackGesture) {
       setVideoVisible(true);
     }
   };
 
   const handleVideoEnded = () => {
-    // Etapa final: mantém a última composição da marca visível antes de iniciar a transição de 1,25s
     triggerExit(END_FRAME_HOLD_MS);
   };
 
   const handleVideoError = () => {
-    setNeedsUserStart(false);
+    setAwaitingAudioGesture(false);
+    setAwaitingFullPlaybackGesture(false);
     setHasErrorFallback(true);
-    triggerExit(1400);
+    triggerExit(1200);
   };
 
   return (
@@ -224,7 +240,7 @@ export function CinematicIntro({
       role="presentation"
       aria-label="Abertura cinematográfica New Deal Garage"
       style={{ transitionDuration: `${FADE_TRANSITION_MS}ms` }}
-      className={`fixed inset-0 z-50 m-0 flex items-center justify-center overflow-hidden border-0 bg-black p-0 transition-opacity ease-[cubic-bezier(0.22,1,0.36,1)] ${
+      className={`fixed inset-0 z-50 m-0 flex h-[100dvh] w-screen items-center justify-center overflow-hidden border-0 bg-black p-0 transition-opacity ease-[cubic-bezier(0.22,1,0.36,1)] ${
         isExiting ? 'pointer-events-none opacity-0' : 'opacity-100'
       }`}
     >
@@ -245,12 +261,13 @@ export function CinematicIntro({
           </div>
         </div>
       ) : (
-        <div className="relative flex h-full w-full items-center justify-center overflow-hidden bg-black">
-          {/* Instância única do vídeo oficial sem controles, sem barras e com áudio original */}
+        <div className="relative h-full w-full overflow-hidden bg-black">
           <video
             ref={videoRef}
             src={SITE_CONFIG.introVideo.src}
             autoPlay
+            loop={false}
+            controls={false}
             playsInline
             preload="auto"
             disablePictureInPicture
@@ -258,28 +275,16 @@ export function CinematicIntro({
             onPlaying={handleVideoReady}
             onEnded={handleVideoEnded}
             onError={handleVideoError}
-            className={`m-0 block border-0 bg-black p-0 transition-opacity duration-700 ease-out ${
+            className={`m-0 block h-full w-full border-0 bg-black object-cover p-0 transition-opacity duration-700 ease-out ${
               videoVisible ? 'opacity-100' : 'opacity-0'
-            } ${
-              isPortraitMobile
-                ? 'h-full w-full object-contain object-center'
-                : 'h-full w-full object-cover object-center'
-            }`}
+            } ${isPortraitViewport ? 'object-center' : 'object-[center_44%]'}`}
           />
 
-          {/* Caso o navegador exija gesto inicial para liberar autoplay com áudio */}
-          {needsUserStart && (
-            <button
-              type="button"
-              onClick={handleStartFromInteraction}
-              className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-black/90 px-6 text-center cursor-pointer focus:outline-none"
-            >
+          {/* Apenas se o navegador bloquear até mesmo reprodução mudo (ex.: economia extrema no mobile) */}
+          {awaitingFullPlaybackGesture && (
+            <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-black/90 px-6 text-center cursor-pointer">
               <BrandMark variant="hero" className="items-center text-center" />
-              <span className="mt-8 inline-flex min-h-[48px] items-center gap-3 border border-[#F3F3F0]/25 bg-[#080A0D]/80 px-7 py-3 text-xs font-semibold uppercase tracking-[0.18em] text-[#F3F3F0] transition-colors hover:border-[#D62832] hover:bg-[#D62832]">
-                <Play className="h-4 w-4 fill-current" aria-hidden="true" />
-                <span>Entrar na garagem</span>
-              </span>
-            </button>
+            </div>
           )}
         </div>
       )}
